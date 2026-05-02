@@ -1,0 +1,15 @@
+APÍ
+Central de deudores  https://www.bcra.gob.ar/documentacion-apis/?fileName=central-deudores-v1
+Cheques https://www.bcra.gob.ar/documentacion-apis/?fileName=cheques-v1
+Estadisticas Cambiarias; https://www.bcra.gob.ar/documentacion-apis/?fileName=estadisticascambiarias-v1 
+Estadistica Monetarias:  https://www.bcra.gob.ar/documentacion-apis/?fileName=estadisticas-monetarias-v4
+Regimen de transparencia https://www.bcra.gob.ar/documentacion-apis/?fileName=regimen-transparencia-v1
+
+
+XLSX
+https://www.bcra.gob.ar/indicadores-inclusion-financiera/
+1. Tenencia de cuentas bancarias y de pagos
+Los indicadores de tenencia de cuentas indican el porcentaje de la población adulta con al menos una cuenta bancaria (ofrecida por las entidades financieras) o una cuenta de pago 
+
+4. Financiamiento de personas humanas (PH)
+Los indicadores de financiamiento consideran todos los préstamos otorgados a personas humanas por instituciones que informan al Banco Central y que se recopilan en la base de datos de la Central de Deudores (CENDEU)
