@@ -128,6 +128,18 @@ export function useInformes() {
     }))
   }, [update])
 
+  /** Reemplaza todos los gráficos de un informe (usado para restaurar vista por defecto). */
+  const replaceGraficos = useCallback((informeId: string, graficos: GraficoConfig[]) => {
+    update(s => ({
+      ...s,
+      informes: s.informes.map(i =>
+        i.id === informeId
+          ? { ...i, graficos, orden: graficos.map(g => g.id) }
+          : i
+      ),
+    }))
+  }, [update])
+
   return {
     informes: state.informes,
     activeId: state.activeId,
@@ -140,5 +152,6 @@ export function useInformes() {
     updateGrafico,
     removeGrafico,
     reorderGraficos,
+    replaceGraficos,
   }
 }

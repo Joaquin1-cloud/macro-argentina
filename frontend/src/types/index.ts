@@ -9,6 +9,12 @@ export interface Serie {
   frecuencia: 'diaria' | 'mensual'
   fuente: string
   activa: boolean
+  nombre_corto: string | null
+  descripcion: string | null
+  tema: string | null
+  es_favorita: boolean
+  orden_display: number | null
+  nota_tecnica: string | null
 }
 
 export interface DataPoint {

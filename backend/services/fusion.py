@@ -7,11 +7,14 @@ Priority rule (from planificacion_macro_argentina):
   3. On overlap for the same date → Supabase wins.
 """
 
-from datetime import date
+import logging
+from datetime import date, timedelta
 from typing import Optional
 
 from database import get_supabase
 from services.bcra_api import get_variable_data
+
+logger = logging.getLogger(__name__)
 
 
 async def get_fused_series(
@@ -40,7 +43,7 @@ async def get_fused_series(
     # -- 2. Pull API data if the serie has an id_api --
     serie_meta = (
         sb.table("series")
-        .select("id_api,fuente")
+        .select("id_api, nombre, unidad")
         .eq("id", serie_id)
         .single()
         .data
@@ -49,16 +52,15 @@ async def get_fused_series(
 
     if serie_meta and serie_meta.get("id_api"):
         id_var = int(serie_meta["id_api"])
+        serie_nombre = serie_meta.get("nombre", serie_id)
 
         # Determine the date range to ask the API for
         if sb_rows:
             # Start from the day after Supabase's last date
-            from datetime import timedelta
             last_sb = date.fromisoformat(sb_rows[-1]["fecha"])
             api_from = last_sb + timedelta(days=1)
         else:
-            from datetime import date as dt
-            api_from = fecha_desde or dt(2003, 1, 1)
+            api_from = fecha_desde or date(2003, 1, 1)
 
         api_to = fecha_hasta or date.today()
 
@@ -68,7 +70,40 @@ async def get_fused_series(
                 api_rows = raw
             except Exception as exc:
                 # Don't fail the whole request if the API is down
-                print(f"[fusion] BCRA API error for id_api={id_var}: {exc}")
+                logger.warning("[fusion] BCRA API error for id_api=%s (%s): %s", id_var, serie_nombre, exc)
+
+            # ── Diagnostic: log values around the join point ──────────────────
+            if sb_rows and api_rows:
+                last_sb_vals = sb_rows[-5:]
+                first_api_vals = api_rows[:5]
+
+                logger.info(
+                    "[fusion] JOIN POINT for '%s' (id_api=%s)\n"
+                    "  Last 5 Supabase values:\n%s\n"
+                    "  First 5 API values:\n%s",
+                    serie_nombre, id_var,
+                    "\n".join(f"    {r['fecha']}: {r['valor']}" for r in last_sb_vals),
+                    "\n".join(f"    {r['fecha']}: {r['valor']}" for r in first_api_vals),
+                )
+
+                # Scale-mismatch safeguard: warn if values are >10x different
+                last_val = sb_rows[-1].get("valor")
+                first_api_val = api_rows[0].get("valor") if api_rows else None
+                if last_val and first_api_val and last_val != 0:
+                    ratio = first_api_val / last_val
+                    if ratio > 10 or ratio < 0.1:
+                        logger.error(
+                            "[fusion] SCALE MISMATCH DETECTED for '%s':\n"
+                            "  Last Supabase value:  %s = %s\n"
+                            "  First API value:      %s = %s\n"
+                            "  Ratio: %.4f — possible unit mismatch (millones vs miles, etc.)\n"
+                            "  → Supabase unidad: %s",
+                            serie_nombre,
+                            sb_rows[-1]["fecha"], last_val,
+                            api_rows[0]["fecha"], first_api_val,
+                            ratio,
+                            serie_meta.get("unidad", "desconocida"),
+                        )
 
     # -- 3. Merge: Supabase wins on overlap --
     merged: dict[str, dict] = {}

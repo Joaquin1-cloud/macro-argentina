@@ -88,6 +88,9 @@ class _TableQuery:
         return self
 
     def eq(self, col: str, val):
+        # PostgREST requires lowercase booleans (eq.true / eq.false)
+        if isinstance(val, bool):
+            val = "true" if val else "false"
         self._filters[col] = f"eq.{val}"
         return self
 

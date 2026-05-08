@@ -24,6 +24,40 @@ En todos los gráficos y componentes visuales, **cualquier valor numérico negat
 - Tarjetas KPI (valor actual y variación i.a.)
 - Cualquier otro lugar donde se muestre un número
 
+### Regla 3 — Eje X en gráficos con series de distinto rango temporal
+Cuando se superponen series con distinto rango temporal en un mismo gráfico:
+- El **eje X siempre se extiende hasta la fecha más reciente disponible entre todas las series graficadas**.
+- Cada serie se dibuja **únicamente hasta donde llegan sus datos** y después no se grafica nada.
+- **No se extrapola ni se rellena con ceros** más allá del último dato real de cada serie.
+- El eje X **nunca debe cortarse** en la fecha donde termina la serie más corta.
+
+Ejemplo: si Reservas Internacionales llega a hoy y Plazos Fijos llega a diciembre 2025, el eje X llega a hoy, Reservas se grafica completa, y la línea de Plazos Fijos termina en diciembre 2025 sin continuar.
+
+
+### Regla 4 — Constructor de informes (Home)
+
+El tab de Inicio es un constructor de informes personalizado. Reglas permanentes:
+
+**Gestión de informes:**
+- El usuario puede tener múltiples informes guardados en localStorage bajo la key `macro_argentina_informes`
+- Cada informe tiene nombre, y el usuario puede crear, renombrar y eliminar informes
+- El informe activo se persiste automáticamente ante cualquier cambio
+
+**Layout:**
+- Grilla de 2 columnas con drag & drop usando `dnd-kit`
+- Cada gráfico ocupa ancho completo o mitad según configuración
+- Handle de 6 puntos en esquina superior izquierda para arrastrar
+- Botones de editar, eliminar y exportar CSV en esquina superior derecha, nunca superpuestos al gráfico
+- Si el informe está vacío mostrar pantalla con botón central "Agregar primer gráfico"
+
+**Modal de configuración — 3 pasos:**
+- Paso 1: elegir series (selector categoría → subcategoría → serie) + título opcional. Aviso si se agregan más de 4 series
+- Paso 2: configurar ejes (color por serie, asignación eje izquierdo/derecho, título de ejes). Si todas las series tienen la misma unidad, el selector de eje derecho se desactiva
+- Paso 3: tipo de gráfico (línea/barras/barras apiladas con íconos), rango temporal, transformación, nominal/real, tamaño en grilla
+- Preview en tiempo real en la mitad derecha del modal en todos los pasos
+- Navegación hacia atrás sin perder configuración
+- Botón "Confirmar" activo solo con al menos una serie seleccionada
+
 ---
 
 ## Qué es este proyecto
@@ -192,8 +226,22 @@ npm run dev
 
 ## Decisiones pendientes
 
-- Mapeo completo de series a secciones temáticas
-- KPIs destacados para home (qué series mostrar)
 - Fechas clave para anotaciones (cambio de gobierno, devaluaciones, cepos)
 - Mapeo de `api_id_excel` → `id_api` (BCRA) para series en tiempo real
 - Sistema de actualización manual del Excel cuando la API no cubra la serie
+
+---
+
+## Reglas adicionales — Mayo 2026
+
+### Regla 5 — Labels visibles al usuario
+El frontend siempre usa `nombre_corto` (con fallback a `nombre`) para todos los labels visibles al usuario: selector de series, chips de seleccionadas, leyenda del gráfico, tooltip, tabla de valores numéricos, tarjetas KPI. El campo `nombre` (nombre técnico largo del Excel) es solo para uso interno y búsqueda.
+
+### Regla 6 — Navegación por temas
+Las series se agrupan por `tema` en todos los contextos de navegación: selector de series (cards), búsqueda global y vista de inicio. Los seis temas son: *Tipo de cambio y reservas*, *Política monetaria*, *Tasas de interés*, *Depósitos y crédito*, *Precios y salarios*, *Sector externo*. En el selector, la agrupación por número de cuadro (8.1, 8.2…) está reemplazada por estos temas.
+
+### Regla 7 — Series favoritas
+Las series con `es_favorita = true` tienen badge "★ Dest." en el selector y se ordenan primero dentro de su tema (campo `orden_display`). Las ~15 series favoritas son el conjunto curado que guía al usuario nuevo y se usan para construir la vista de inicio por defecto.
+
+### Regla 8 — Vista de inicio por defecto
+La home tiene 6 gráficos preconfigurados como estado inicial en localStorage (key `macro_argentina_informes`). Se cargan automáticamente la primera vez que el usuario abre la app (flag `macro_argentina_defaults_loaded`). El usuario puede modificar, eliminar y reordenar cualquier gráfico. El botón **"Restaurar por defecto"** siempre está visible en el header y reconstruye los 6 gráficos fetcheando `GET /series?es_favorita=true`. La lógica de construcción vive en `frontend/src/lib/defaultGraficos.ts`.

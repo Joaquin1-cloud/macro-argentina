@@ -14,6 +14,12 @@ class SerieOut(BaseModel):
     frecuencia: str
     fuente: str
     activa: bool
+    nombre_corto: Optional[str] = None
+    descripcion: Optional[str] = None
+    tema: Optional[str] = None
+    es_favorita: bool = False
+    orden_display: Optional[int] = None
+    nota_tecnica: Optional[str] = None
 
 
 class DataPoint(BaseModel):

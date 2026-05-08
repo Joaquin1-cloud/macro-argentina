@@ -3,8 +3,7 @@
  * Each page passes its categoria and default series.
  */
 
-import { useState, useEffect } from 'react'
-import { subYears, format } from 'date-fns'
+import { useState, useEffect, useRef } from 'react'
 import type { DataPoint, Serie, Transformacion, TipoGrafico } from '../types'
 import { getDatos } from '../services/api'
 import ChartControls from '../components/ChartControls'
@@ -18,14 +17,27 @@ interface Props {
   categoria: string
 }
 
-const RANGO_TO_YEARS: Record<string, number | null> = {
-  '1A': 1, '3A': 3, '5A': 5, '10A': 10, 'MAX': null,
-}
+/**
+ * Filters a sorted DataPoint[] to the last N years.
+ *
+ * The anchor date (the "today" used for the cutoff) is passed explicitly and
+ * NEVER recomputed from the current data. This prevents the window from
+ * shifting when API data arrives and extends the series forward (Bug #3).
+ *
+ * If no anchor is provided (data not yet loaded), falls back to the series'
+ * own last datum so the function is still usable during initial render.
+ */
+function filterByRango(datos: DataPoint[], rango: string, anchor?: string): DataPoint[] {
+  const YEARS: Record<string, number> = { '1A': 1, '3A': 3, '5A': 5, '10A': 10 }
+  if (rango === 'MAX' || datos.length === 0) return datos
+  const years = YEARS[rango]
+  if (!years) return datos
 
-function dateFromRango(rango: string): string | undefined {
-  const years = RANGO_TO_YEARS[rango]
-  if (years === null) return undefined
-  return format(subYears(new Date(), years), 'yyyy-MM-dd')
+  // Use the stored anchor; fall back to last datum only if anchor not set yet
+  const lastDate = anchor ?? datos[datos.length - 1].fecha
+  const [ly, lm, ld] = lastDate.split('-').map(Number)
+  const cutoff = `${ly - years}-${String(lm).padStart(2, '0')}-${String(ld).padStart(2, '0')}`
+  return datos.filter(pt => pt.fecha >= cutoff)
 }
 
 export default function ThematicPage({ title, description, categoria }: Props) {
@@ -34,40 +46,60 @@ export default function ThematicPage({ title, description, categoria }: Props) {
   const [transformacion, setTrans]    = useState<Transformacion>('nivel')
   const [tipoGrafico, setTipo]        = useState<TipoGrafico>('linea')
   const [nominal, setNominal]         = useState(true)
-  const [rango, setRango]             = useState('5A')
+  const [rango, setRango]             = useState('3A')
   const [loading, setLoading]         = useState<Record<string, boolean>>({})
 
-  // Fetch data when series or rango changes
+  /**
+   * Anchor dates: keyed by serie ID, set ONCE when data first arrives.
+   * Never overwritten — this is the fix for Bug #3b (re-anchoring on API data).
+   */
+  const anchorDates = useRef<Record<string, string>>({})
+
   useEffect(() => {
-    const fechaDesde = dateFromRango(rango)
+    let cancelled = false
+
     for (const s of selected) {
-      if (seriesData[s.id] && rango !== 'MAX') continue  // already loaded (simplification)
+      if (seriesData[s.id]) continue   // full data already cached
       setLoading(l => ({ ...l, [s.id]: true }))
-      getDatos(s.id, { fecha_desde: fechaDesde })
-        .then(res => setSeriesData(prev => ({ ...prev, [s.id]: res.datos })))
-        .catch(console.error)
-        .finally(() => setLoading(l => ({ ...l, [s.id]: false })))
+      getDatos(s.id)
+        .then(res => {
+          if (cancelled) return
+          const lastDate = res.datos.at(-1)?.fecha ?? ''
+          // Set anchor once — never overwrite (Bug #3 fix)
+          if (lastDate && !anchorDates.current[s.id]) {
+            anchorDates.current[s.id] = lastDate
+          }
+          console.log(`[ThematicPage] ${s.nombre_corto ?? s.nombre} — anchor: ${anchorDates.current[s.id]}`)
+          setSeriesData(prev => ({ ...prev, [s.id]: res.datos }))
+        })
+        .catch(err => { if (!cancelled) console.error(err) })
+        .finally(() => { if (!cancelled) setLoading(l => ({ ...l, [s.id]: false })) })
     }
-  }, [selected, rango])
+
+    return () => { cancelled = true }
+  }, [selected])   // rango is NOT a dep — it doesn't change what we fetch
 
   const handleAdd = (s: Serie) => setSelected(prev => [...prev, s])
   const handleRemove = (id: string) => {
     setSelected(prev => prev.filter(s => s.id !== id))
     setSeriesData(prev => { const copy = { ...prev }; delete copy[id]; return copy })
+    // Reset anchor so it's set fresh if the serie is re-added
+    delete anchorDates.current[id]
   }
 
   const isLoading = Object.values(loading).some(Boolean)
 
+  // Use stored anchors so the window never shifts when API data arrives
   const chartSeries = selected.map(s => ({
     id:     s.id,
-    nombre: s.nombre,
+    nombre: s.nombre_corto ?? s.nombre,
     unidad: s.unidad,
-    datos:  seriesData[s.id] ?? [],
+    datos:  filterByRango(seriesData[s.id] ?? [], rango, anchorDates.current[s.id]),
   }))
 
   const tableSeries = selected.map(s => ({
-    nombre: s.nombre,
-    datos:  seriesData[s.id] ?? [],
+    nombre: s.nombre_corto ?? s.nombre,
+    datos:  filterByRango(seriesData[s.id] ?? [], rango, anchorDates.current[s.id]),
   }))
 
   return (
@@ -88,7 +120,7 @@ export default function ThematicPage({ title, description, categoria }: Props) {
         categoriaFilter={categoria}
       />
 
-      {/* Controls */}
+      {/* Controls — changing rango only re-filters, never re-fetches */}
       <ChartControls
         transformacion={transformacion}
         onTransformacion={setTrans}
@@ -97,7 +129,7 @@ export default function ThematicPage({ title, description, categoria }: Props) {
         nominal={nominal}
         onNominal={setNominal}
         rango={rango}
-        onRango={r => { setRango(r); setSeriesData({}) }}
+        onRango={setRango}
       />
 
       {/* Chart */}

@@ -25,6 +25,10 @@ interface Props {
   transformacion: Transformacion
   tipoGrafico: TipoGrafico
   base100fecha?: string
+  /** Override auto-detected unit for left Y axis (from GraficoConfig.tituloEjeIzq) */
+  labelEjeIzq?: string
+  /** Override auto-detected unit for right Y axis (from GraficoConfig.tituloEjeDer) */
+  labelEjeDer?: string
 }
 
 function fmtDate(d: string): string {
@@ -39,20 +43,37 @@ function fmtVal(v: number | null | undefined): string {
   return v.toLocaleString('es-AR', { maximumFractionDigits: 2 })
 }
 
-function buildChartData(allSeries: Array<{ id: string; transformed: DataPoint[] }>) {
-  const dateMap = new Map<string, Record<string, number | null>>()
-  for (const s of allSeries) {
-    for (const pt of s.transformed) {
-      if (!dateMap.has(pt.fecha)) dateMap.set(pt.fecha, {})
-      dateMap.get(pt.fecha)![s.id] = pt.valor ?? null
-    }
-  }
-  return Array.from(dateMap.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([fecha, vals]) => ({ fecha, ...vals }))
+/** Capitalize first letter of a unit string for display. */
+function fmtUnidad(u: string): string {
+  if (!u) return ''
+  return u.charAt(0).toUpperCase() + u.slice(1)
 }
 
-// Defined outside the component so it's never recreated on render
+function buildChartData(allSeries: Array<{ id: string; transformed: DataPoint[] }>) {
+  const allDates = new Set<string>()
+  for (const s of allSeries) {
+    for (const pt of s.transformed) allDates.add(pt.fecha)
+  }
+
+  const seriesLookup = new Map<string, Map<string, number | null>>()
+  for (const s of allSeries) {
+    const m = new Map<string, number | null>()
+    for (const pt of s.transformed) m.set(pt.fecha, pt.valor ?? null)
+    seriesLookup.set(s.id, m)
+  }
+
+  return Array.from(allDates)
+    .sort()
+    .map(fecha => {
+      const row: Record<string, string | number | null> = { fecha }
+      for (const s of allSeries) {
+        const lookup = seriesLookup.get(s.id)
+        row[s.id] = lookup?.has(fecha) ? (lookup.get(fecha) ?? null) : null
+      }
+      return row
+    })
+}
+
 function CustomTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   return (
@@ -71,8 +92,10 @@ function CustomTooltip({ active, payload, label }: any) {
   )
 }
 
-export default function ChartPanel({ series, transformacion, tipoGrafico, base100fecha }: Props) {
-  // applyTransformacion is a plain function — safe to call inside useMemo/map
+export default function ChartPanel({
+  series, transformacion, tipoGrafico, base100fecha,
+  labelEjeIzq, labelEjeDer,
+}: Props) {
   const allTransformed = useMemo(
     () =>
       series.map(s => ({
@@ -85,12 +108,23 @@ export default function ChartPanel({ series, transformacion, tipoGrafico, base10
   const chartData = useMemo(() => buildChartData(allTransformed), [allTransformed])
 
   // Dual Y axis when series have different units
-  const units    = [...new Set(series.map(s => s.unidad ?? 'N/D'))]
+  const units    = [...new Set(series.map(s => s.unidad ?? '').filter(Boolean))]
   const dualAxis = units.length > 1
+
+  // Determine axis labels: prefer explicit override, fall back to auto-detected unit
+  const autoLabelLeft  = units[0] ?? null
+  const autoLabelRight = units[1] ?? null
+  const finalLabelLeft  = labelEjeIzq || autoLabelLeft
+  const finalLabelRight = labelEjeDer || autoLabelRight
+
+  // Single unit: show as a caption below the chart (simpler than rotated axis label)
+  const singleUnit = !dualAxis && finalLabelLeft ? fmtUnidad(finalLabelLeft) : null
+
+  const yAxisLabelStyle = { fontSize: 10, fill: '#9ca3af' }
 
   const commonProps = {
     data:   chartData,
-    margin: { top: 8, right: dualAxis ? 70 : 20, left: 10, bottom: 0 },
+    margin: { top: 8, right: dualAxis ? 80 : 20, left: 10, bottom: 0 },
   }
 
   const axes = (
@@ -110,7 +144,17 @@ export default function ChartPanel({ series, transformacion, tipoGrafico, base10
         tickLine={false}
         axisLine={false}
         width={72}
-        label={dualAxis ? { value: units[0], angle: -90, position: 'insideLeft', offset: 10, style: { fontSize: 10 } } : undefined}
+        label={
+          dualAxis && finalLabelLeft
+            ? {
+                value: fmtUnidad(finalLabelLeft),
+                angle: -90,
+                position: 'insideLeft',
+                offset: 15,
+                style: { ...yAxisLabelStyle, textAnchor: 'middle' },
+              }
+            : undefined
+        }
       />
       {dualAxis && (
         <YAxis
@@ -120,8 +164,18 @@ export default function ChartPanel({ series, transformacion, tipoGrafico, base10
           tick={{ fontSize: 11 }}
           tickLine={false}
           axisLine={false}
-          width={72}
-          label={{ value: units[1], angle: 90, position: 'insideRight', offset: 10, style: { fontSize: 10 } }}
+          width={80}
+          label={
+            finalLabelRight
+              ? {
+                  value: fmtUnidad(finalLabelRight),
+                  angle: 90,
+                  position: 'insideRight',
+                  offset: 15,
+                  style: { ...yAxisLabelStyle, textAnchor: 'middle' },
+                }
+              : undefined
+          }
         />
       )}
       <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.15)" />
@@ -132,6 +186,13 @@ export default function ChartPanel({ series, transformacion, tipoGrafico, base10
 
   return (
     <div className="w-full">
+      {/* Unit caption for single-axis charts */}
+      {singleUnit && (
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-1 pl-1">
+          {singleUnit}
+        </p>
+      )}
+
       <div className="h-80 w-full">
         <ResponsiveContainer width="100%" height="100%">
           {tipoGrafico === 'barras' || tipoGrafico === 'barras_apiladas' ? (
@@ -161,7 +222,7 @@ export default function ChartPanel({ series, transformacion, tipoGrafico, base10
                   yAxisId={dualAxis && i > 0 ? 'right' : 'left'}
                   dot={false}
                   strokeWidth={2}
-                  connectNulls
+                  connectNulls={false}
                 />
               ))}
             </LineChart>

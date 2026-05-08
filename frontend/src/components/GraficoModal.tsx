@@ -119,7 +119,7 @@ export default function GraficoModal({ open, initialConfig, onConfirm, onClose }
   const previewSeries = useMemo(() =>
     series.map(s => ({
       id: s.id,
-      nombre: s.nombre,
+      nombre: s.nombre_corto ?? s.nombre,
       unidad: s.unidad,
       datos: previewData[s.id] ?? [],
     })),
@@ -369,7 +369,7 @@ function Paso2({
               onChange={e => onColor(s.id, e.target.value)}
               className="w-8 h-8 rounded cursor-pointer border border-gray-300 dark:border-gray-700 p-0.5 bg-transparent"
             />
-            <span className="flex-1 text-sm text-gray-700 dark:text-gray-300 truncate">{s.nombre}</span>
+            <span className="flex-1 text-sm text-gray-700 dark:text-gray-300 truncate">{s.nombre_corto ?? s.nombre}</span>
             <div title={allUnitsEqual ? 'Todas las series tienen la misma unidad' : undefined}>
               <select
                 value={ejes[s.id] ?? 'left'}

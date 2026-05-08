@@ -9,6 +9,8 @@ export const getSeries = (params?: {
   categoria?: string
   subcategoria?: string
   fuente?: string
+  tema?: string
+  es_favorita?: boolean
 }): Promise<Serie[]> =>
   api.get('/series', { params }).then(r => r.data)
 

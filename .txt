@@ -1,0 +1,6 @@
+cd D:\Proyecto\backend
+uvicorn main:app --reload
+
+cd D:\Proyecto\frontend
+npm run dev
+
